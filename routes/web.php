@@ -8,6 +8,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ObjednavkyController;
 use App\Http\Controllers\ProduktController;
 use App\Http\Controllers\RegistracieController;
+use App\Http\Controllers\SprievodcaController;
 use App\Http\Controllers\VyhladavanieController;
 use App\Http\Controllers\ZakaznikController;
 use Illuminate\Support\Facades\Route;
@@ -40,6 +41,7 @@ Route::middleware('analytics.auth')->group(function () {
 
     Route::get('/vyhladavanie', [VyhladavanieController::class, 'index'])->name('vyhladavanie');
     Route::get('/vyhladavanie/ai', [AiVyhladavanieController::class, 'index'])->name('vyhladavanie.ai');
+    Route::get('/vyhladavanie/sprievodca', [SprievodcaController::class, 'index'])->name('vyhladavanie.sprievodca');
     Route::get('/vyhladavanie/live', [VyhladavanieController::class, 'live'])->name('vyhladavanie.live');
     Route::get('/vyhladavanie/{id}/porovnanie', [VyhladavanieController::class, 'porovnanie'])
         ->whereNumber('id')

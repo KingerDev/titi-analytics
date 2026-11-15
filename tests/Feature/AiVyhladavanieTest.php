@@ -94,6 +94,7 @@ class AiVyhladavanieTest extends TestCase
             ['search_log_id' => 1, 'product_id' => 20, 'source' => 'ai', 'action' => 'cart'],
             ['search_log_id' => 2, 'product_id' => 20, 'source' => 'ai', 'action' => 'click'],
             ['search_log_id' => 6, 'product_id' => 30, 'source' => 'web', 'action' => 'click'],
+            ['search_log_id' => 6, 'product_id' => 31, 'source' => 'guide', 'action' => 'cart'], // sprievodca nie je „web“
         ]);
         DB::table('titi_order')->insert([
             ['order_id' => 100, 'customer_id' => 50, 'order_status_id' => 4],
@@ -109,6 +110,7 @@ class AiVyhladavanieTest extends TestCase
             ['order_id' => 100, 'product_id' => 20, 'search_log_id' => 1, 'source' => 'ai', 'quantity' => 2, 'total' => 8, 'zisk' => 3],
             ['order_id' => 101, 'product_id' => 20, 'search_log_id' => 2, 'source' => 'ai', 'quantity' => 1, 'total' => 4, 'zisk' => 5],
             ['order_id' => 102, 'product_id' => 30, 'search_log_id' => 6, 'source' => 'web', 'quantity' => 1, 'total' => 2, 'zisk' => 1],
+            ['order_id' => 102, 'product_id' => 31, 'search_log_id' => 6, 'source' => 'guide', 'quantity' => 1, 'total' => 7, 'zisk' => 4],
         ]);
         DB::table('titi_visitor_order')->insert([
             ['order_id' => 100, 'visitor_id' => 'v1', 'created_at' => $now],
@@ -143,6 +145,7 @@ class AiVyhladavanieTest extends TestCase
                 ->where('funnel.ai.trzba', 8)
                 ->where('funnel.ai.zisk', 3)
                 ->where('funnel.web.zobrazene', 1)
+                ->where('funnel.web.kosik', 0)
                 ->where('funnel.web.objednavok', 1)
                 ->where('funnel.web.zisk', 1)
                 ->where('zarabajuce.0.query', 'sanon')
