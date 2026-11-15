@@ -17,6 +17,7 @@ const navItems = [
     { label: 'LLM návštevy', route: 'llm-visits' },
     { label: 'Vyhľadávanie', route: 'vyhladavanie' },
     { label: 'AI vo vyhľadávaní', route: 'vyhladavanie.ai' },
+    { label: 'Sprievodca nákupom', route: 'vyhladavanie.sprievodca' },
 ]
 
 function logout() {

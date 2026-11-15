@@ -78,11 +78,13 @@ class AiVyhladavanieController extends Controller
             ->join('titi_search_log as l', 'l.id', '=', 'e.search_log_id')
             ->whereBetween('l.created_at', [$dateFrom, $dateTo])
             ->whereIn('e.action', ['click', 'cart'])
+            ->where('e.source', '!=', 'guide') // sprievodca nákupom má vlastnú stránku
             ->selectRaw("CASE WHEN e.source = 'ai' THEN 'ai' ELSE 'web' END as zdroj, e.action, COUNT(DISTINCT e.search_log_id) as hladani")
             ->groupBy('zdroj', 'e.action')
             ->get();
 
         $orders = $this->paidSearchOrders($dateFrom, $dateTo)
+            ->where('so.source', '!=', 'guide')
             ->selectRaw("CASE WHEN so.source = 'ai' THEN 'ai' ELSE 'web' END as zdroj,
                 COUNT(DISTINCT so.search_log_id) as hladani, COUNT(DISTINCT so.order_id) as objednavok,
                 SUM(so.quantity) as kusov, SUM(so.total) as trzba, SUM(so.zisk) as zisk")
