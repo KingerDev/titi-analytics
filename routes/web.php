@@ -8,6 +8,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ObjednavkyController;
 use App\Http\Controllers\ProduktController;
 use App\Http\Controllers\RegistracieController;
+use App\Http\Controllers\SeoKontrolaController;
 use App\Http\Controllers\SprievodcaController;
 use App\Http\Controllers\VyhladavanieController;
 use App\Http\Controllers\ZakaznikController;
@@ -46,6 +47,9 @@ Route::middleware('analytics.auth')->group(function () {
     Route::get('/vyhladavanie/{id}/porovnanie', [VyhladavanieController::class, 'porovnanie'])
         ->whereNumber('id')
         ->name('vyhladavanie.porovnanie');
+
+    Route::get('/seo-kontrola', [SeoKontrolaController::class, 'index'])->name('seo-kontrola');
+    Route::post('/seo-kontrola', [SeoKontrolaController::class, 'run'])->name('seo-kontrola.run');
 
     // Polling endpoint pre in-app notifikácie
     Route::get('/notifications/poll', [NotificationController::class, 'poll'])->name('notifications.poll');

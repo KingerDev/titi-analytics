@@ -10,4 +10,10 @@ return [
 
     // Kurz na prepočet nákladov OpenAI (USD) na eurá – stránka AI vo vyhľadávaní
     'usd_eur' => (float) env('ANALYTICS_USD_EUR', 0.86),
+
+    // SEO kontrola: web e-shopu, stará doména, ktorá naň má presmerovať, a veľkosť vzorky
+    // kategórií a produktov zo sitemapy (produkcia zle znáša veľa dopytov naraz)
+    'eshop_url' => env('ANALYTICS_ESHOP_URL', 'https://titi.shopweb.sk'),
+    'eshop_old_domain' => env('ANALYTICS_ESHOP_OLD_DOMAIN', 'https://titi.sk/'),
+    'seo_sample' => (int) env('ANALYTICS_SEO_SAMPLE', 10),
 ];
