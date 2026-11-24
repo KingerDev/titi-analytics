@@ -18,6 +18,7 @@ const navItems = [
     { label: 'Vyhľadávanie', route: 'vyhladavanie' },
     { label: 'AI vo vyhľadávaní', route: 'vyhladavanie.ai' },
     { label: 'Sprievodca nákupom', route: 'vyhladavanie.sprievodca' },
+    { label: 'AI: náklady a výnosy', route: 'ai-naklady' },
     { label: 'SEO kontrola', route: 'seo-kontrola' },
 ]
 

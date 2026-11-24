@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ResolvesPeriod;
+use App\Services\RescueHoldout;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -24,8 +25,6 @@ class AiVyhladavanieController extends Controller
 
     /** Platba kartou nezaplatená alebo zlyhala (BesteronPaymentService) – nie je to predaj. */
     private const UNPAID_STATUS = 1;
-
-    private const HOLDOUT_WINDOW_DAYS = 7;
 
     private const MONTHS = 6;
 
@@ -57,7 +56,7 @@ class AiVyhladavanieController extends Controller
                 'spolu' => round(($searchCost + $syncCost) * $rate, 2),
             ],
             'funnel' => $funnel,
-            'holdout' => $this->holdout($dateFrom, $dateTo),
+            'holdout' => (new RescueHoldout)->compare($dateFrom, $dateTo),
             'mesiace' => $this->months($dateTo, $rate),
             'zarabajuce' => $this->earningQueries($dateFrom, $dateTo),
             'nezmysly' => $this->uselessQueries($dateFrom, $dateTo),
@@ -120,58 +119,6 @@ class AiVyhladavanieController extends Controller
             ->whereBetween('l.created_at', [$dateFrom, $dateTo])
             ->where('o.order_status_id', '!=', self::UNPAID_STATUS)
             ->whereNotIn('o.customer_id', config('analytics.excluded_customer_ids', []));
-    }
-
-    /**
-     * Kontrolná skupina: návštevníci s prázdnym hľadaním s AI vs. bez AI (holdout) – koľkí
-     * do 7 dní od prvého prázdneho hľadania objednali čokoľvek a aký zisk priniesli.
-     * Null, kým holdout nebežal (ai_holdout je všade null).
-     */
-    private function holdout(string $dateFrom, string $dateTo): ?array
-    {
-        $visitors = DB::table('titi_search_log')
-            ->whereBetween('created_at', [$dateFrom, $dateTo])
-            ->where('results_count', 0)
-            ->whereNotNull('ai_holdout')
-            ->whereNotNull('visitor_id')
-            ->selectRaw('visitor_id, MAX(ai_holdout) as holdout, MIN(created_at) as prve')
-            ->groupBy('visitor_id')
-            ->get();
-
-        if ($visitors->isEmpty()) {
-            return null;
-        }
-
-        $orders = $visitors->pluck('visitor_id')->chunk(1000)->flatMap(fn ($chunk) => DB::table('titi_visitor_order as vo')
-            ->join('titi_order as o', 'o.order_id', '=', 'vo.order_id')
-            ->leftJoin('titi_order_product as op', 'op.order_id', '=', 'vo.order_id')
-            ->whereIn('vo.visitor_id', $chunk->all())
-            ->where('o.order_status_id', '!=', self::UNPAID_STATUS)
-            ->whereNotIn('o.customer_id', config('analytics.excluded_customer_ids', []))
-            ->selectRaw('vo.visitor_id, vo.order_id, vo.created_at, COALESCE(SUM(op.zisk_bdph), 0) as zisk')
-            ->groupBy('vo.visitor_id', 'vo.order_id', 'vo.created_at')
-            ->get()
-        )->groupBy('visitor_id');
-
-        $groups = ['ai' => ['navstevnikov' => 0, 'objednali' => 0, 'zisk' => 0.0], 'bez_ai' => ['navstevnikov' => 0, 'objednali' => 0, 'zisk' => 0.0]];
-        foreach ($visitors as $visitor) {
-            $group = (int) $visitor->holdout === 1 ? 'bez_ai' : 'ai';
-            $until = date('Y-m-d H:i:s', strtotime($visitor->prve.' +'.self::HOLDOUT_WINDOW_DAYS.' days'));
-            $after = collect($orders[$visitor->visitor_id] ?? [])
-                ->filter(fn ($o) => $o->created_at >= $visitor->prve && $o->created_at <= $until);
-
-            $groups[$group]['navstevnikov']++;
-            $groups[$group]['objednali'] += $after->isNotEmpty() ? 1 : 0;
-            $groups[$group]['zisk'] += (float) $after->sum('zisk');
-        }
-
-        foreach ($groups as &$g) {
-            $g['konverzia'] = $g['navstevnikov'] ? round($g['objednali'] / $g['navstevnikov'] * 100, 1) : null;
-            $g['zisk_na_navstevnika'] = $g['navstevnikov'] ? round($g['zisk'] / $g['navstevnikov'], 2) : null;
-            $g['zisk'] = round($g['zisk'], 2);
-        }
-
-        return $groups;
     }
 
     /** Posledných 6 mesiacov po mesiacoch (podľa konca obdobia): náklady AI, zobrazenia, kliky, zisk. */
