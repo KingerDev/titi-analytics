@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AiRentabilitaController;
 use App\Http\Controllers\AiVyhladavanieController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LlmVisitsController;
@@ -43,6 +44,11 @@ Route::middleware('analytics.auth')->group(function () {
     Route::get('/vyhladavanie', [VyhladavanieController::class, 'index'])->name('vyhladavanie');
     Route::get('/vyhladavanie/ai', [AiVyhladavanieController::class, 'index'])->name('vyhladavanie.ai');
     Route::get('/vyhladavanie/sprievodca', [SprievodcaController::class, 'index'])->name('vyhladavanie.sprievodca');
+
+    Route::get('/ai-naklady', [AiRentabilitaController::class, 'index'])->name('ai-naklady');
+    Route::post('/ai-naklady/fixne', [AiRentabilitaController::class, 'storeFixedCost'])->name('ai-naklady.fixne.store');
+    Route::delete('/ai-naklady/fixne/{id}', [AiRentabilitaController::class, 'destroyFixedCost'])->name('ai-naklady.fixne.destroy')->whereNumber('id');
+    Route::post('/ai-naklady/faktura', [AiRentabilitaController::class, 'storeInvoice'])->name('ai-naklady.faktura.store');
     Route::get('/vyhladavanie/live', [VyhladavanieController::class, 'live'])->name('vyhladavanie.live');
     Route::get('/vyhladavanie/{id}/porovnanie', [VyhladavanieController::class, 'porovnanie'])
         ->whereNumber('id')
