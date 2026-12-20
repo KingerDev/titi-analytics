@@ -157,8 +157,8 @@ class AiRentabilitaTest extends TestCase
             ->where('funkcie.2.naklady', 0)
             ->where('funkcie.2.zisk', 2)
             ->where('udrzba', [
-                ['job' => 'product_sync', 'label' => 'Nočná aktualizácia produktov', 'naklady' => 0.2],
-                ['job' => 'quality_check', 'label' => 'Kontrolné otázky chatu', 'naklady' => 0.1],
+                ['job' => 'product_sync', 'label' => 'Nočná aktualizácia produktov', 'naklady' => 0.2, 'naklady_usd' => 0.4],
+                ['job' => 'quality_check', 'label' => 'Kontrolné otázky chatu', 'naklady' => 0.1, 'naklady_usd' => 0.2],
             ])
             // Pinecone 30 $ × 0,5 za celý november; Redis ešte neplatí
             ->where('fixne', [['polozka' => 'Pinecone', 'naklady' => 15]])
@@ -166,6 +166,27 @@ class AiRentabilitaTest extends TestCase
             ->where('spolu.zisk', 12)
             ->where('spolu.bilancia', -3.32)
             ->where('spolu.zisk_na_euro', 0.78)
+        );
+    }
+
+    public function test_review_moderation_is_counted_as_maintenance(): void
+    {
+        Schema::create('titi_product_review', function (Blueprint $t) {
+            $t->id('review_id');
+            $t->decimal('ai_cost', 10, 6)->nullable();
+            $t->timestamp('created_at')->nullable();
+        });
+        DB::table('titi_product_review')->insert([
+            ['ai_cost' => 0.03, 'created_at' => '2026-11-15 10:00:00'],
+            ['ai_cost' => 0.01, 'created_at' => '2026-11-16 10:00:00'],
+            ['ai_cost' => null, 'created_at' => '2026-11-16 10:00:00'], // len hviezdičky – AI sa nevolala
+            ['ai_cost' => 0.5, 'created_at' => '2026-10-10 10:00:00'],  // mimo obdobia
+        ]);
+
+        $this->page()->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('udrzba.2', ['job' => 'review_moderation', 'label' => 'Kontrola recenzií', 'naklady' => 0.02, 'naklady_usd' => 0.04])
+            ->where('spolu.naklady', 15.34)
+            ->where('mesiace.0.openai_zapisane_usd', 0.67)
         );
     }
 

@@ -104,7 +104,10 @@
                                 </tr>
                                 <tr v-for="row in udrzba" :key="row.job" class="text-gray-500 dark:text-gray-400">
                                     <td class="px-5 py-2">Údržba: {{ row.label }}</td>
-                                    <td class="px-5 py-2 text-right">{{ eur(row.naklady) }}</td>
+                                    <td class="px-5 py-2 text-right">
+                                        {{ eur(row.naklady) }}
+                                        <span class="block text-xs text-gray-400">{{ usd(row.naklady_usd) }}</span>
+                                    </td>
                                     <td colspan="4"></td>
                                 </tr>
                                 <tr v-for="row in fixne" :key="row.polozka" class="text-gray-500 dark:text-gray-400">

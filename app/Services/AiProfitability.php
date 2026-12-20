@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Schema;
  * - záchrana vyhľadávania: titi_search_log.ai_cost
  * - sprievodca: len embeddingy (~0,0000001 $ za krok), nezapisuje sa
  * - údržba: titi_ai_usage_log (nočná synchronizácia, doplnky popisov, kontrolné otázky)
+ * - kontrola recenzií: titi_product_review.ai_cost – patrí k údržbe, objednávky neprináša
  * - fixné: titi_ai_fixed_cost, mesačná suma rozpočítaná na dni obdobia
  *
  * Výnosy = zaplatené objednávky mimo interných účtov, tržba a zisk bez DPH:
@@ -37,6 +38,7 @@ class AiProfitability
         'category_sync' => 'Aktualizácia kategórií',
         'enrichment' => 'Doplnky popisov (AI)',
         'quality_check' => 'Kontrolné otázky chatu',
+        'review_moderation' => 'Kontrola recenzií',
     ];
 
     public function __construct(private float $usdEur) {}
@@ -61,6 +63,13 @@ class AiProfitability
                 ->selectRaw('job, SUM(cost_usd) as naklady')->groupBy('job')
                 ->pluck('naklady', 'job')->map(fn ($v) => (float) $v)->all()
             : [];
+
+        $reviews = Schema::hasColumn('titi_product_review', 'ai_cost')
+            ? (float) DB::table('titi_product_review')->whereBetween('created_at', [$from, $to])->sum('ai_cost')
+            : 0.0;
+        if ($reviews > 0) {
+            $maintenance['review_moderation'] = $reviews;
+        }
 
         return ['chat' => $chat, 'zachrana' => $rescue, 'sprievodca' => 0.0, 'udrzba' => $maintenance];
     }
@@ -151,7 +160,7 @@ class AiProfitability
         }
 
         $maintenance = collect($costs['udrzba'])
-            ->map(fn ($usd, $job) => ['job' => $job, 'label' => self::MAINTENANCE_JOBS[$job] ?? $job, 'naklady' => round($usd * $this->usdEur, 2)])
+            ->map(fn ($usd, $job) => ['job' => $job, 'label' => self::MAINTENANCE_JOBS[$job] ?? $job, 'naklady' => round($usd * $this->usdEur, 2), 'naklady_usd' => round($usd, 4)])
             ->values()->all();
         $fixed = collect($this->fixedCostsEur($from, $to))
             ->map(fn ($eur, $item) => ['polozka' => $item, 'naklady' => $eur])->values()->all();
