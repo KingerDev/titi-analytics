@@ -1,0 +1,5 @@
+#!/bin/sh
+# Kód 0 = tunel zastavil samotný kontajner. Po chybe počkať, aby opakované prihlásenia nezablokoval fail2ban na serveri.
+[ "$1" -eq 0 ] && exit 0
+echo "db-tunel: spojenie skončilo (kód $1), o 15 s skúsim znova." >&2
+sleep 15

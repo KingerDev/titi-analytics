@@ -19,6 +19,11 @@ ENV AUTORUN_ENABLED=false
 ENV SSL_MODE=off
 USER root
 RUN install-php-extensions gd exif
+# Tunel k databáze e-shopu (docker/db-tunel/run)
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-client && rm -rf /var/lib/apt/lists/*
+COPY --chmod=644 docker/db_tunel_known_hosts /etc/ssh/db_tunel_known_hosts
+COPY --chmod=755 docker/db-tunel /etc/s6-overlay/s6-rc.d/db-tunel
+RUN touch /etc/s6-overlay/user-bundles.d/user/contents.d/db-tunel
 USER www-data
 WORKDIR /var/www/html
 COPY --from=vendor --chown=www-data:www-data /app/vendor ./vendor

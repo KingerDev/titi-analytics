@@ -1,0 +1,26 @@
+#!/command/with-contenv sh
+# Tunel k databáze e-shopu: databáza prijíma spojenia len zo svojho servera.
+# Aplikácia sa pripája na 127.0.0.1:3307 (DB_HOST, DB_PORT). Bez DB_TUNNEL_KEY sa tunel nepoužije.
+if [ -z "$DB_TUNNEL_KEY" ]; then
+    exec sleep infinity
+fi
+
+umask 077
+KEY=/tmp/db-tunel-kluc
+if ! printf '%s' "$DB_TUNNEL_KEY" | base64 -d > "$KEY" 2>/dev/null || ! ssh-keygen -y -P '' -f "$KEY" > /dev/null 2>&1; then
+    echo 'db-tunel: DB_TUNNEL_KEY nie je platný kľúč v base64, tunel sa nespustí.' >&2
+    exec sleep infinity
+fi
+
+echo 'db-tunel: pripájam sa k databáze.' >&2
+exec ssh -N -T -i "$KEY" \
+    -L 127.0.0.1:3307:127.0.0.1:3306 \
+    -o BatchMode=yes \
+    -o IdentitiesOnly=yes \
+    -o ExitOnForwardFailure=yes \
+    -o StrictHostKeyChecking=yes \
+    -o UserKnownHostsFile=/etc/ssh/db_tunel_known_hosts \
+    -o ConnectTimeout=15 \
+    -o ServerAliveInterval=15 \
+    -o ServerAliveCountMax=3 \
+    "${DB_TUNNEL_TARGET:-titi@179.67.231.28}"
