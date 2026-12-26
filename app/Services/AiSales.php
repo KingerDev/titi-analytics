@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Http\Controllers\LlmVisitsController;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Predaj webu podľa zdroja návštevy, hlavne z AI (ChatGPT, Gemini, Perplexity…).
@@ -40,9 +41,27 @@ class AiSales
 
     private const TOP_LIMIT = 25;
 
+    /** Pred nasadením e-shopu (SQL na produkcii) tabuľky ešte nie sú. */
+    public function ready(): bool
+    {
+        return Schema::hasTable('titi_visit') && Schema::hasTable('titi_visit_event') && Schema::hasTable('titi_visit_order');
+    }
+
     public function trackingSince(): ?string
     {
         return DB::table('titi_visit')->min('created_at');
+    }
+
+    /** @return array{ai_navstev: int, ai_objednavok: int, ai_trzba: float} */
+    public function aiTotals(string $from, string $to): array
+    {
+        $orders = $this->orders($from, $to)->where('channel', 'ai');
+
+        return [
+            'ai_navstev' => DB::table('titi_visit')->where('channel', 'ai')->whereBetween('created_at', [$from, $to])->count(),
+            'ai_objednavok' => $orders->count(),
+            'ai_trzba' => round($orders->sum('trzba'), 2),
+        ];
     }
 
     /** @return array<string, mixed> */

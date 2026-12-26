@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AiPredajController;
 use App\Http\Controllers\AiRentabilitaController;
+use App\Http\Controllers\AiViditelnostController;
 use App\Http\Controllers\AiVyhladavanieController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LlmVisitsController;
@@ -41,6 +42,8 @@ Route::middleware('analytics.auth')->group(function () {
         ->name('zakaznici.swap-name');
 
     Route::get('/ai-predaj', [AiPredajController::class, 'index'])->name('ai-predaj');
+    Route::get('/ai-viditelnost', [AiViditelnostController::class, 'index'])->name('ai-viditelnost');
+    Route::get('/ai-viditelnost/odpovede', [AiViditelnostController::class, 'odpovede'])->name('ai-viditelnost.odpovede');
 
     Route::get('/llm-navstevy', [LlmVisitsController::class, 'index'])->name('llm-visits');
 

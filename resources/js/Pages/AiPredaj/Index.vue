@@ -159,8 +159,8 @@ import { computed, h, reactive } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
 import StatsCard from '@/Components/StatsCard.vue'
-import DataTable from './Components/DataTable.vue'
-import Panel from './Components/Panel.vue'
+import DataTable from '@/Components/DataTable.vue'
+import Panel from '@/Components/Panel.vue'
 
 const props = defineProps({
     ready: Boolean, // e-shop má tabuľky na meranie zdroja návštevy

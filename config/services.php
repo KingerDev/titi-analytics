@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    // AI viditeľnosť: prístupové údaje z app.dataforseo.com/api-access (nie heslo do účtu)
+    'dataforseo' => [
+        'login' => env('DATAFORSEO_LOGIN'),
+        'password' => env('DATAFORSEO_PASSWORD'),
+    ],
+
 ];
