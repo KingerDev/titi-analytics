@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AiPredajController;
 use App\Http\Controllers\AiRentabilitaController;
 use App\Http\Controllers\AiVyhladavanieController;
 use App\Http\Controllers\DashboardController;
@@ -38,6 +39,8 @@ Route::middleware('analytics.auth')->group(function () {
     Route::post('/zakaznici/{id}/prehodit-meno', [ZakaznikController::class, 'swapName'])
         ->whereNumber('id')
         ->name('zakaznici.swap-name');
+
+    Route::get('/ai-predaj', [AiPredajController::class, 'index'])->name('ai-predaj');
 
     Route::get('/llm-navstevy', [LlmVisitsController::class, 'index'])->name('llm-visits');
 

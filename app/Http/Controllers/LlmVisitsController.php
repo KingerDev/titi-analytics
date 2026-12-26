@@ -16,12 +16,15 @@ class LlmVisitsController extends Controller
      *
      * @var array<string, string>
      */
-    private const SOURCE_LABELS = [
+    public const SOURCE_LABELS = [
         // Boty
         'gptbot' => 'GPTBot (OpenAI)',
         'oai-searchbot' => 'OAI-SearchBot',
         'chatgpt-user' => 'ChatGPT-User',
         'claudebot' => 'ClaudeBot (Anthropic)',
+        'claude-user' => 'Claude-User',
+        'claude-searchbot' => 'Claude-SearchBot',
+        'perplexity-user' => 'Perplexity-User',
         'perplexitybot' => 'PerplexityBot',
         'google-extended' => 'Google-Extended (Gemini)',
         'ccbot' => 'CCBot (Common Crawl)',
@@ -46,6 +49,9 @@ class LlmVisitsController extends Controller
         'poe' => 'Poe',
         'you' => 'You.com',
         'duckassist' => 'DuckDuckGo AI',
+        'grok' => 'Grok',
+        'meta-ai' => 'Meta AI',
+        'deepseek' => 'DeepSeek',
     ];
 
     public function index(Request $request)
