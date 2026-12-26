@@ -15,11 +15,12 @@ const navItems = [
     { label: 'Produkty', route: 'produkty' },
     { label: 'Zákazníci', route: 'zakaznici' },
     { label: 'AI predaj', route: 'ai-predaj' },
+    { label: 'AI viditeľnosť', route: 'ai-viditelnost' },
     { label: 'LLM návštevy', route: 'llm-visits' },
     { label: 'Vyhľadávanie', route: 'vyhladavanie' },
     { label: 'AI vo vyhľadávaní', route: 'vyhladavanie.ai' },
     { label: 'Sprievodca nákupom', route: 'vyhladavanie.sprievodca' },
-    { label: 'AI: náklady a výnosy', route: 'ai-naklady' },
+    { label: 'AI náklady', route: 'ai-naklady' },
     { label: 'SEO kontrola', route: 'seo-kontrola' },
 ]
 

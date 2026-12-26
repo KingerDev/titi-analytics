@@ -6,7 +6,6 @@ use App\Http\Controllers\Concerns\ResolvesPeriod;
 use App\Services\AiCrawlers;
 use App\Services\AiSales;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -21,8 +20,7 @@ class AiPredajController extends Controller
     {
         [$dateFrom, $dateTo] = $this->resolvePeriod($request);
 
-        // Pred nasadením e-shopu (SQL na produkcii) tabuľky ešte nie sú; roboty sa zapisujú už dávno.
-        $ready = Schema::hasTable('titi_visit') && Schema::hasTable('titi_visit_event') && Schema::hasTable('titi_visit_order');
+        $ready = $sales->ready();
         $since = $ready ? $sales->trackingSince() : null;
 
         return Inertia::render('AiPredaj/Index', [

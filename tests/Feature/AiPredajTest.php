@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\AiSales;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -177,6 +178,14 @@ class AiPredajTest extends TestCase
             ->where('predaj.suhrn.konverzia_ai', 33.3)
             ->where('predaj.suhrn.konverzia_ostatne', 33.3)
         );
+    }
+
+    public function test_ai_totals_for_a_period(): void
+    {
+        $totals = fn (string $from, string $to): array => app(AiSales::class)->aiTotals($from, $to);
+
+        $this->assertSame(['ai_navstev' => 3, 'ai_objednavok' => 1, 'ai_trzba' => 30.0], $totals(now()->subDays(3)->toDateTimeString(), now()->toDateTimeString()));
+        $this->assertSame(['ai_navstev' => 0, 'ai_objednavok' => 0, 'ai_trzba' => 0.0], $totals('2020-01-01 00:00:00', '2020-01-07 23:59:59'));
     }
 
     public function test_compares_channels_and_ai_tools(): void
