@@ -72,6 +72,35 @@
                         <DataTable :columns="sourceColumns('Nástroj')" :rows="predaj.nastroje" />
                     </Panel>
 
+                    <Panel title="Kto prišiel z AI a kade po webe išiel"
+                        note="Najnovšie hore, najviac 100. Pri stránke je, ako dlho na nej človek bol; pri poslednej sa to nedá zistiť."
+                        :empty="!cesty.navstevy.length && 'Z AI zatiaľ nikto neprišiel.'">
+                        <DataTable :columns="journeyColumns" :rows="cesty.navstevy">
+                            <template #cas="{ row }">
+                                {{ dateTime(row.cas) }}
+                                <span class="block text-xs text-gray-500 dark:text-gray-400">{{ row.nastroj }} · {{ DEVICES[row.zariadenie] ?? row.zariadenie }}</span>
+                            </template>
+                            <template #kroky="{ row }">
+                                <ol class="flex flex-wrap gap-x-2 gap-y-1">
+                                    <li v-for="(step, i) in row.kroky" :key="i" class="flex gap-x-2">
+                                        <span v-if="i" aria-hidden="true" class="text-gray-400 dark:text-gray-500">→</span>
+                                        <span>
+                                            <template v-if="step.typ === 'kosik'">do košíka: <span class="font-medium">{{ step.nazov }}</span></template>
+                                            <template v-else-if="step.typ === 'hladanie'">hľadanie <span class="font-medium">„{{ step.nazov }}“</span></template>
+                                            <PagePath v-else :path="step.path" :label="step.nazov" />
+                                            <span v-if="step.chyba" class="ml-1 text-xs font-medium text-red-600 dark:text-red-400">stránka neexistuje</span>
+                                            <span v-if="step.sekund !== null" class="ml-1 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">({{ duration(step.sekund) }})</span>
+                                        </span>
+                                    </li>
+                                </ol>
+                            </template>
+                            <template #vysledok="{ row }">
+                                <Link v-if="row.objednavka" :href="route('objednavky.show', row.objednavka)" class="text-indigo-600 dark:text-indigo-400 hover:underline">{{ RESULTS[row.vysledok] }}</Link>
+                                <template v-else>{{ RESULTS[row.vysledok] }}</template>
+                            </template>
+                        </DataTable>
+                    </Panel>
+
                     <Panel title="Objednávky, pri ktorých bola AI" note="Najnovšie hore, najviac 100. Vstup je stránka, na ktorú AI zákazníka poslala."
                         :empty="!predaj.objednavky.length && 'V tomto období žiadna objednávka z AI.'">
                         <DataTable :columns="orderColumns" :rows="predaj.objednavky" row-key="order_id">
@@ -110,6 +139,15 @@
                                     <Link :href="route('produkty.show', row.product_id)" class="text-indigo-600 dark:text-indigo-400 hover:underline">{{ row.nazov }}</Link>
                                 </template>
                             </DataTable>
+                        </Panel>
+                        <Panel title="Kategórie a stránky, ktoré si ľudia z AI pozreli" note="Bez produktov, tie sú vyššie."
+                            :empty="!cesty.stranky.length && 'Zatiaľ žiadne.'">
+                            <DataTable :columns="viewedColumns" :rows="cesty.stranky" row-key="path">
+                                <template #nazov="{ row }"><PagePath :path="row.path" :label="row.nazov" /></template>
+                            </DataTable>
+                        </Panel>
+                        <Panel title="Čo ľudia z AI na webe hľadali" :empty="!cesty.hladania.length && 'Zatiaľ nič.'">
+                            <DataTable :columns="searchColumns" :rows="cesty.hladania" row-key="hladane" />
                         </Panel>
                     </div>
                 </template>
@@ -167,6 +205,7 @@ const props = defineProps({
     obdobie: Object,
     meranieOd: String, // prvá zmeraná návšteva
     predaj: Object, // null, kým sa nič nezmeralo
+    cesty: Object, // null, kým sa nič nezmeralo
     mesiace: Array,
     crawlery: Object,
 })
@@ -226,7 +265,9 @@ const number = v => Number(v || 0).toLocaleString('sk-SK')
 const eur = v => (v === null ? '–' : Number(v || 0).toLocaleString('sk-SK', { style: 'currency', currency: 'EUR' }))
 const percent = v => (v === null || v === undefined ? '–' : `${Number(v).toLocaleString('sk-SK')} %`)
 const withShare = (v, row) => (row.navstev ? `${number(v)} (${Math.round((v / row.navstev) * 100)} %)` : number(v))
-const dateTime = v => new Date(v.replace(' ', 'T')).toLocaleString('sk-SK', { dateStyle: 'medium', timeStyle: 'short' })
+// Časy z databázy e-shopu sú v UTC.
+const dateTime = v => new Date(v.replace(' ', 'T') + 'Z').toLocaleString('sk-SK', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Bratislava' })
+const duration = seconds => (seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`)
 
 function delay(hours) {
     if (hours === null) return '–'
@@ -234,13 +275,14 @@ function delay(hours) {
     return hours < 48 ? `${hours} h` : `${Math.round(hours / 24)} dní`
 }
 
-const PagePath = ({ path }) => h('a', {
+const PagePath = ({ path, label }) => h('a', {
     href: `https://titi.shopweb.sk${encodeURI(path)}`,
     target: '_blank',
     rel: 'noopener',
-    class: 'break-all hover:underline',
-}, path)
-PagePath.props = ['path']
+    title: label ? path : undefined,
+    class: label ? 'hover:underline' : 'break-all hover:underline',
+}, label ?? path)
+PagePath.props = ['path', 'label']
 
 // --- Stĺpce ---
 const sourceColumns = label => [
@@ -258,6 +300,31 @@ const sourceColumns = label => [
     { key: 'novi', label: 'Noví zákazníci', format: percent },
     { key: 'stran', label: 'Strán na návštevu', format: v => (v === null ? '–' : number(v)) },
     { key: 'mobil', label: 'Z mobilu', format: percent },
+]
+
+const DEVICES = { mobile: 'mobil', tablet: 'tablet', desktop: 'počítač' }
+const RESULTS = {
+    objednavka: 'Objednávka',
+    nezaplatena: 'Nezaplatená objednávka',
+    pokladna: 'Skončil v pokladni',
+    kosik: 'Skončil s košíkom',
+    nic: 'Nič nekúpil',
+}
+
+const journeyColumns = [
+    { key: 'cas', label: 'Kedy a odkiaľ', text: true, nowrap: true },
+    { key: 'kroky', label: 'Cesta po webe', text: true },
+    { key: 'vysledok', label: 'Ako to skončilo', text: true, nowrap: true },
+]
+
+const viewedColumns = [
+    { key: 'nazov', label: 'Stránka', text: true },
+    { key: 'navstev', label: 'Návštev', format: number },
+]
+
+const searchColumns = [
+    { key: 'hladane', label: 'Hľadané', text: true },
+    { key: 'navstev', label: 'Návštev', format: number },
 ]
 
 const orderColumns = [

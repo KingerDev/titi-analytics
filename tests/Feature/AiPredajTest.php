@@ -52,6 +52,18 @@ class AiPredajTest extends TestCase
             $t->char('ai_visit_key', 26)->nullable();
             $t->dateTime('created_at');
         });
+        Schema::create('titi_visit_page', function (Blueprint $t) {
+            $t->char('visit_key', 26);
+            $t->unsignedSmallInteger('page_no');
+            $t->string('path');
+            $t->string('keyword')->nullable();
+            $t->unsignedSmallInteger('status')->nullable();
+            $t->dateTime('created_at');
+        });
+        Schema::create('titi_category_description', function (Blueprint $t) {
+            $t->unsignedInteger('category_id')->primary();
+            $t->string('name');
+        });
         Schema::create('titi_order', function (Blueprint $t) {
             $t->unsignedInteger('order_id')->primary();
             $t->unsignedInteger('customer_id')->default(0);
@@ -238,6 +250,73 @@ class AiPredajTest extends TestCase
         );
     }
 
+    /** @param list<array{0: string, 1: string|null, 2: int, 3?: int}> $pages cesta, hľadaný text, sekunda od začiatku, HTTP stav */
+    private function browse(string $visit, array $pages): void
+    {
+        $start = DB::table('titi_visit')->where('visit_key', $visit)->value('created_at');
+
+        foreach ($pages as $i => $page) {
+            DB::table('titi_visit_page')->insert([
+                'visit_key' => $visit, 'page_no' => $i + 1, 'path' => $page[0], 'keyword' => $page[1],
+                'status' => $page[3] ?? 200, 'created_at' => date('Y-m-d H:i:s', strtotime($start) + $page[2]),
+            ]);
+        }
+    }
+
+    public function test_shows_the_path_of_every_ai_visitor(): void
+    {
+        DB::table('titi_category_description')->insert(['category_id' => 1, 'name' => 'ŠKOLSKÉ TAŠKY, BATOHY']);
+        $this->browse('gpt2', [
+            ['/produkty/skolske-tasky%2C-batohy', null, 0],
+            ['/produkty/skolske-tasky%2C-batohy', null, 5], // obnovená stránka nie je nový krok
+            ['/search', 'pero', 32],
+            ['/produkt/detail/11/pero', null, 40],
+            ['/blog/ako-vybrat-tasku', null, 200, 404],
+        ]);
+        DB::table('titi_visit_event')->insert([
+            'visit_key' => 'gpt2', 'action' => 'cart', 'product_id' => 11,
+            'created_at' => date('Y-m-d H:i:s', strtotime(DB::table('titi_visit')->where('visit_key', 'gpt2')->value('created_at')) + 100),
+        ]);
+        DB::table('titi_visit_order')->where('visit_key', 'gpt2')->delete();
+
+        $this->page()->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('cesty.navstevy', 3) // len ľudia z AI, najnovší hore
+            ->where('cesty.navstevy.0.nastroj', 'ChatGPT')
+            ->where('cesty.navstevy.0.zariadenie', 'mobile')
+            ->where('cesty.navstevy.0.vysledok', 'kosik')
+            ->where('cesty.navstevy.0.kroky', fn ($steps) => collect($steps)->map(fn ($step) => [$step['typ'], $step['nazov'], $step['sekund'], $step['chyba']])->all() === [
+                ['kategoria', 'Školské tašky, batohy', 32, false],
+                ['hladanie', 'pero', 8, false],
+                ['produkt', 'Pero', 160, false],
+                ['kosik', 'Pero', null, false],
+                ['stranka', 'Blog: Ako vybrat tasku', null, true],
+            ])
+            ->where('cesty.navstevy.0.kroky.0.path', '/produkty/skolske-tasky,-batohy')
+            // Kategórie a stránky bez produktov a hľadaní
+            ->where('cesty.stranky', fn ($rows) => collect($rows)->pluck('navstev', 'nazov')->all() == ['Školské tašky, batohy' => 1, 'Blog: Ako vybrat tasku' => 1])
+            ->where('cesty.hladania', fn ($rows) => collect($rows)->all() == [['hladane' => 'pero', 'navstev' => 1]])
+        );
+    }
+
+    public function test_visits_from_before_the_page_table_show_at_least_the_first_page(): void
+    {
+        Schema::drop('titi_visit_page');
+
+        $this->page()->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('cesty.navstevy.0.vysledok', 'nezaplatena')
+            ->where('cesty.navstevy.0.objednavka', 103)
+            ->where('cesty.navstevy.0.kroky.0.nazov', 'Školská taška')
+            ->where('cesty.navstevy.1.vysledok', 'objednavka')
+            ->where('cesty.navstevy.1.objednavka', 100)
+            ->where('cesty.navstevy.2.nastroj', 'Gemini')
+            ->where('cesty.navstevy.2.vysledok', 'objednavka') // kúpil neskôr cez Google
+            ->where('cesty.navstevy.2.kroky.0.nazov', 'Skolske tasky, batohy')
+            ->where('cesty.navstevy.2.kroky.0.chyba', true)
+            ->where('cesty.stranky', [])
+            ->where('cesty.hladania', [])
+        );
+    }
+
     public function test_months_start_with_the_measurement(): void
     {
         $this->page('?date_from='.now()->subDays(60)->toDateString().'&date_to='.now()->toDateString())
@@ -294,6 +373,7 @@ class AiPredajTest extends TestCase
             ->where('ready', true)
             ->where('meranieOd', null)
             ->where('predaj', null)
+            ->where('cesty', null)
             ->where('crawlery.pokrytie.kategorii', null)
         );
     }

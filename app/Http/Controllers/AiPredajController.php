@@ -4,19 +4,20 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ResolvesPeriod;
 use App\Services\AiCrawlers;
+use App\Services\AiJourneys;
 use App\Services\AiSales;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Koľko predáva AI: podiel na tržbách, objednávky, porovnanie so zvyškom webu a čo AI roboty čítajú. */
+/** Koľko predáva AI: podiel na tržbách, objednávky, cesta ľudí z AI po webe a čo AI roboty čítajú. */
 class AiPredajController extends Controller
 {
     use ResolvesPeriod;
 
     private const MONTHS = 6;
 
-    public function index(Request $request, AiSales $sales, AiCrawlers $crawlers): Response
+    public function index(Request $request, AiSales $sales, AiJourneys $journeys, AiCrawlers $crawlers): Response
     {
         [$dateFrom, $dateTo] = $this->resolvePeriod($request);
 
@@ -29,6 +30,7 @@ class AiPredajController extends Controller
             'meranieOd' => $since,
             // Objednávky spred merania zdroj nemajú a podiel AI by umelo znížili.
             'predaj' => $since ? $sales->report(max($dateFrom, $since), $dateTo) : null,
+            'cesty' => $since ? $journeys->report(max($dateFrom, $since), $dateTo) : null,
             'mesiace' => $since ? $sales->months(max($this->monthsFrom($dateTo), $since), $dateTo) : [],
             'crawlery' => $crawlers->report($dateFrom, $dateTo),
         ]);
