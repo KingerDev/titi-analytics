@@ -38,6 +38,7 @@ class AiProfitability
         'category_sync' => 'Aktualizácia kategórií',
         'enrichment' => 'Doplnky popisov (AI)',
         'quality_check' => 'Kontrolné otázky chatu',
+        'compare_providers' => 'Porovnanie modelov chatu',
         'review_moderation' => 'Kontrola recenzií',
     ];
 
