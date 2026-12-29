@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\AiVisibility;
+use App\Services\AiVisibilityQuestions;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -37,7 +38,7 @@ class AiViditelnostTest extends TestCase
     {
         Http::fake();
 
-        $this->artisan('ai-visibility:try', ['question' => [52]])->expectsOutputToContain('52')->assertFailed();
+        $this->artisan('ai-visibility:try', ['question' => [2]])->expectsOutputToContain('Neznáma otázka alebo nástroj: 2')->assertFailed();
         $this->artisan('ai-visibility:try', ['--engine' => ['copilot']])->expectsOutputToContain('copilot')->assertFailed();
 
         Http::assertNothingSent();
@@ -106,6 +107,8 @@ class AiViditelnostTest extends TestCase
         $this->assertSame([], $brands("Zoznam dá učiteľka.\u{2060}Ševt +2[[1]](https://www.sevt.sk/blog)"));
         $this->assertSame(['ŠEVT', 'Preskoly'], $brands('V ŠEVTe alebo na [PreŠkoly.sk](https://www.preskoly.sk/).'));
         $this->assertSame(['Školské tašky', 'Titi Papiernictvo'], $brands('Obchody skolske-tasky.sk a titi.shopweb.sk'));
+        $this->assertSame(['Alza', 'MIRAoffice'], $brands('Na Alze, cez AlzaBox alebo na miraoffice.sk'));
+        $this->assertSame([], $brands('Vyzdvihnutie v AlzaBoxe, dizajn Balzac.'));
     }
 
     public function test_an_error_of_one_engine_does_not_stop_the_others(): void
@@ -153,11 +156,18 @@ class AiViditelnostTest extends TestCase
 
     public function test_questions_are_unique_and_do_not_name_our_shop(): void
     {
-        $questions = array_column(app(AiVisibility::class)->questions(), 'question');
+        $stable = app(AiVisibilityQuestions::class)->stable();
+        $questions = array_column($stable, 'question');
+        $retired = [2, 14, 15, 19, 24, 28, 31, 35, 38, 40, 42, 43, 45, 47, 49, 51];
 
-        $this->assertCount(51, $questions);
-        $this->assertCount(51, array_unique($questions));
+        $this->assertCount(45, $questions);
+        $this->assertSame(45, collect(config('ai_visibility.questions'))->flatten()->count()); // žiadne číslo nie je dvakrát
+        $this->assertCount(45, array_unique($questions));
         $this->assertSame([], preg_grep('/titi/iu', $questions));
+        $this->assertSame([], array_intersect($retired, array_keys($stable)));
+        // čísla patria k otázkam z prvého merania 28. 12. 2026
+        $this->assertSame('Kde kúpim aktovku Topgal na Slovensku?', $stable[29]['question']);
+        $this->assertSame('Kde kúpim školské potreby v Prešove?', $stable[50]['question']);
     }
 
     /** @return array<string, mixed> */

@@ -44,6 +44,9 @@ Route::middleware('analytics.auth')->group(function () {
     Route::get('/ai-predaj', [AiPredajController::class, 'index'])->name('ai-predaj');
     Route::get('/ai-viditelnost', [AiViditelnostController::class, 'index'])->name('ai-viditelnost');
     Route::get('/ai-viditelnost/odpovede', [AiViditelnostController::class, 'odpovede'])->name('ai-viditelnost.odpovede');
+    Route::post('/ai-viditelnost/otazky', [AiViditelnostController::class, 'pridatOtazku'])->name('ai-viditelnost.otazky.store');
+    Route::post('/ai-viditelnost/otazky/{id}/zapnut', [AiViditelnostController::class, 'zapnutOtazku'])->name('ai-viditelnost.otazky.zapnut')->whereNumber('id');
+    Route::delete('/ai-viditelnost/otazky/{id}', [AiViditelnostController::class, 'vypnutOtazku'])->name('ai-viditelnost.otazky.destroy')->whereNumber('id');
 
     Route::get('/llm-navstevy', [LlmVisitsController::class, 'index'])->name('llm-visits');
 

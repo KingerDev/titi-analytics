@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -29,7 +30,12 @@ class AiVisibilityMeasurement
     /** Po koľkých odpovediach sa ukladá – jedna môže mať stovky kB. */
     private const SAVE_BATCH = 20;
 
-    public function __construct(private AiVisibility $visibility) {}
+    private const RECOUNT_BATCH = 100;
+
+    /** Prepočítavajú sa len merania, ktoré stránka ukazuje. */
+    private const RECOUNT_WEEKS = 13;
+
+    public function __construct(private AiVisibility $visibility, private AiVisibilityQuestions $questions) {}
 
     public function ready(): bool
     {
@@ -46,7 +52,7 @@ class AiVisibilityMeasurement
     {
         $now = now();
         $rows = [];
-        foreach ($this->visibility->questions() as $number => ['group' => $topic, 'question' => $question]) {
+        foreach ($this->questions->next() as $number => ['group' => $topic, 'question' => $question]) {
             foreach (array_keys(AiVisibility::ENGINES) as $engine) {
                 $rows[] = [
                     'measured_on' => $now->toDateString(), 'question_no' => $number, 'question' => $question, 'topic' => $topic,
@@ -68,6 +74,32 @@ class AiVisibilityMeasurement
         $this->askLive();
 
         return $this->waiting();
+    }
+
+    /**
+     * Znova nájde sledované značky v uložených odpovediach, aby po zmene zoznamu konkurentov sedeli aj staršie merania.
+     * Nikoho sa nepýta, takže nič nestojí.
+     *
+     * @return int koľko odpovedí sa zmenilo
+     */
+    public function recount(): int
+    {
+        $changed = 0;
+        DB::table(self::TABLE)
+            ->where('measured_on', '>=', now()->subWeeks(self::RECOUNT_WEEKS)->toDateString())
+            ->whereNotNull('answer')
+            ->select('id', 'answer', 'brands')
+            ->chunkById(self::RECOUNT_BATCH, function (Collection $rows) use (&$changed): void {
+                foreach ($rows as $row) {
+                    $mentions = $this->visibility->mentions($row->answer);
+                    if ($mentions['brands'] !== json_decode($row->brands ?? '[]', true)) {
+                        $this->update($row, [...$mentions, 'brands' => $this->json($mentions['brands'])]);
+                        $changed++;
+                    }
+                }
+            });
+
+        return $changed;
     }
 
     private function collect(): void
@@ -134,16 +166,15 @@ class AiVisibilityMeasurement
             return;
         }
 
-        $json = fn (array $list): string => json_encode($list, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $this->update($row, [
             'status' => 'done',
             'attempts' => $row->attempts,
             'error' => null,
             'answer' => $result['answer'],
-            'brands' => $json($result['brands']),
+            'brands' => $this->json($result['brands']),
             'position' => $result['position'],
             'cited' => $result['cited'],
-            'sources' => $json($result['sources']),
+            'sources' => $this->json($result['sources']),
             'cost' => $row->cost + $result['cost'],
         ]);
     }
@@ -157,6 +188,12 @@ class AiVisibilityMeasurement
             'task_id' => null,
             'error' => Str::limit($error, 250),
         ]);
+    }
+
+    /** @param  list<string>  $list */
+    private function json(array $list): string
+    {
+        return json_encode($list, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     /** @param  array<string, mixed>  $values */

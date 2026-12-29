@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\DB;
  *
  * Podiel sa ráta z odpovedí, ktoré AI naozaj dala: chyby, čakajúce a nezobrazené (Google AI Overviews
  * sa neukážu vždy) sa nepočítajú, inak by výpadok nástroja vyzeral ako horšia viditeľnosť.
+ *
+ * Hlavné čísla a vývoj sú len zo stálych otázok. Variabilné sa menia podľa toho, čo práve zisťujeme,
+ * a s nimi by sa podiel hýbal aj vtedy, keď sa viditeľnosť nezmenila.
  */
 class AiVisibilityReport
 {
@@ -20,7 +23,7 @@ class AiVisibilityReport
     /** Tržby z AI sa porovnávajú za celé dni pred meraním, deň merania ešte nie je celý. */
     private const SALES_DAYS = 7;
 
-    public function __construct(private AiVisibility $visibility, private AiSales $sales) {}
+    public function __construct(private AiVisibility $visibility, private AiVisibilityQuestions $questions, private AiSales $sales) {}
 
     /** @return list<string> dni meraní od najnovšieho */
     public function measurements(): array
@@ -31,12 +34,18 @@ class AiVisibilityReport
     /** @return array<string, mixed> */
     public function report(string $date, ?string $previousDate): array
     {
-        $rows = $this->rows([$date]);
-        $previous = $previousDate === null ? collect() : $this->rows([$previousDate]);
+        $all = $this->rows([$date]);
+        $rows = $this->stable($all);
+        $previous = $previousDate === null ? collect() : $this->stable($this->rows([$previousDate]));
+        $shared = $rows->pluck('question_no')->intersect($previous->pluck('question_no'))->unique();
+        $sameQuestions = $rows->whereIn('question_no', $shared);
+        $previous = $previous->whereIn('question_no', $shared);
 
         return [
-            'suhrn' => $this->summary($rows),
+            'suhrn' => $this->overview($rows, $all),
             'predtym' => $previous->isEmpty() ? null : $this->summary($previous),
+            'rovnake' => $previous->isEmpty() || $sameQuestions->count() === $rows->count() ? null : $this->summary($sameQuestions),
+            'cena_otazky' => $all->sum('cost') / $all->unique('question_no')->count(),
             'nastroje' => collect(AiVisibility::ENGINES)->map(fn (string $label, string $engine): array => [
                 'key' => $engine,
                 'label' => $label,
@@ -52,6 +61,7 @@ class AiVisibilityReport
             'zdroje' => $this->sources($rows),
             'stranky' => $this->ownPages($rows),
             'otazky' => $this->questions($rows),
+            'ostatne' => $this->questions($all->diffKeys($rows)),
         ];
     }
 
@@ -73,8 +83,8 @@ class AiVisibilityReport
 
             return [
                 'datum' => $date,
-                'konkurent' => $this->topRival($rows[$date]),
-                ...$this->summary($rows[$date]),
+                'konkurent' => $this->topRival($this->stable($rows[$date])),
+                ...$this->overview($this->stable($rows[$date]), $rows[$date]),
                 ...($since !== null && $since <= $to
                     ? $this->sales->aiTotals($from, $to)
                     : ['ai_navstev' => null, 'ai_objednavok' => null, 'ai_trzba' => null]),
@@ -115,11 +125,31 @@ class AiVisibilityReport
             ->selectRaw('measured_on, question_no, question, topic, engine, status, brands, position, cited, sources, cost, CASE WHEN answer IS NULL THEN 0 ELSE 1 END as answered')
             ->get()
             ->each(function (object $row): void {
+                $row->question_no = (int) $row->question_no;
                 $row->answered = (bool) $row->answered;
                 $row->cited = (bool) $row->cited;
                 $row->brands = json_decode($row->brands ?? '[]', true);
                 $row->sources = json_decode($row->sources ?? '[]', true);
             });
+    }
+
+    /** Riadky stálych otázok v poradí, v akom sú v configu. */
+    private function stable(Collection $rows): Collection
+    {
+        $order = array_flip(array_keys($this->questions->stable()));
+
+        return $rows->filter(fn (object $row): bool => isset($order[$row->question_no]))
+            ->sortBy(fn (object $row): int => $order[$row->question_no]);
+    }
+
+    /**
+     * Súhrn stálych otázok, ale čakajúce odpovede a cena sú za celé meranie.
+     *
+     * @return array<string, mixed>
+     */
+    private function overview(Collection $stable, Collection $all): array
+    {
+        return [...$this->summary($stable), 'caka' => $all->where('status', 'waiting')->count(), 'cena' => round($all->sum('cost'), 2)];
     }
 
     /** @return array<string, mixed> */
@@ -207,6 +237,7 @@ class AiVisibilityReport
             'cislo' => $number,
             'otazka' => $group->first()->question,
             'skupina' => $group->first()->topic,
+            'variabilna' => $this->questions->isVariable($number),
             'nastroje' => $group->keyBy('engine')->map(fn (object $row): array => [
                 'stav' => $row->status === 'done' && ! $row->answered ? 'empty' : $row->status,
                 'poradie' => $row->position,

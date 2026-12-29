@@ -5,7 +5,7 @@
             <div>
                 <h2 class="text-xl font-semibold text-gray-800 dark:text-gray-200">AI viditeľnosť – či nás ChatGPT, Gemini a ďalšie odporúčajú</h2>
                 <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                    Raz týždenne sa ich pýtame to, čo zákazníci. Názov Titi v otázkach nie je, aby sme videli, či nás AI odporučí sama.
+                    Raz týždenne sa ich pýtame to, čo zákazníci. Názov Titi v stálych otázkach nie je, aby sme videli, či nás AI odporučí sama.
                 </p>
             </div>
         </template>
@@ -37,28 +37,29 @@
                             :sublabel="sublabel(`z ${s.odpovedi} odpovedí`, 'citovane')" />
                     </div>
                     <p class="text-xs text-gray-500 dark:text-gray-400">
-                        AI odpovedá zakaždým trochu inak a ChatGPT si k otázke vyberie niektoré slovenské mesto. Jedno meranie nič nedokazuje, dôležitý je vývoj po týždňoch.
+                        Čísla sú zo stálych otázok, variabilné sa do nich nerátajú. AI odpovedá zakaždým trochu inak a ChatGPT si k otázke vyberie niektoré slovenské mesto. Jedno meranie nič nedokazuje, dôležitý je vývoj po týždňoch.
                         <template v-if="s.nezobrazene || s.chyb">
                             Do podielu sa neráta {{ s.nezobrazene }}× nezobrazená AI odpoveď v Googli a {{ s.chyb }}× chyba nástroja.
                         </template>
                     </p>
 
-                    <Panel title="Po týždňoch" note="Posledných 12 meraní. Návštevy a tržba z AI (bez DPH) sú za 7 dní pred meraním.">
+                    <Panel title="Po týždňoch" note="Posledných 12 meraní, len stále otázky. Cena je za celé meranie, návštevy a tržba z AI (bez DPH) sú za 7 dní pred meraním.">
                         <DataTable :columns="weekColumns" :rows="tyzdne" row-key="datum" :highlight="datum" />
                     </Panel>
 
-                    <Panel title="Otázky" note="Zelené číslo je poradie Titi. Kde nás AI nespomenula, je vypísané, ktorý sledovaný obchod odporučila. Klikni na otázku a uvidíš celé odpovede.">
-                        <DataTable :columns="questionColumns" :rows="vysledky.otazky" row-key="cislo">
-                            <template #otazka="{ row }">
-                                <button type="button" @click="open(row)" class="text-left text-indigo-600 dark:text-indigo-400 hover:underline">{{ row.otazka }}</button>
-                                <span class="block text-xs text-gray-500 dark:text-gray-400">{{ row.skupina }}</span>
-                            </template>
-                            <template v-for="(label, engine) in nastroje" :key="engine" #[engine]="{ row }">
-                                <AnswerCell :answer="row.nastroje[engine]" />
-                            </template>
-                        </DataTable>
+                    <Panel title="Stále otázky" note="Zelené číslo je poradie Titi. Kde nás AI nespomenula, je vypísané, ktorý sledovaný obchod odporučila. Klikni na otázku a uvidíš celé odpovede.">
+                        <QuestionTable :rows="vysledky.otazky" :nastroje="nastroje" @open="open" />
                     </Panel>
 
+                    <Panel title="Variabilné otázky" note="Čo sme chceli zistiť navyše. Do hlavných čísel ani do vývoja sa nerátajú."
+                        :empty="!vysledky.ostatne.length && 'V tomto meraní žiadne neboli.'">
+                        <QuestionTable :rows="vysledky.ostatne" :nastroje="nastroje" ostatne @open="open" />
+                    </Panel>
+                </template>
+
+                <VariableQuestions v-bind="otazky" :cena-otazky="vysledky?.cena_otazky" />
+
+                <template v-if="vysledky">
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                         <Panel title="My a konkurencia" note="Koľkokrát AI spomenula sledované obchody a aký je to podiel zo všetkých zmienok.">
                             <DataTable :columns="brandColumns" :rows="vysledky.znacky" highlight="Titi Papiernictvo" />
@@ -122,7 +123,7 @@
 </template>
 
 <script setup>
-import { computed, h, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import axios from 'axios'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
@@ -130,6 +131,8 @@ import DataTable from '@/Components/DataTable.vue'
 import Modal from '@/Components/Modal.vue'
 import Panel from '@/Components/Panel.vue'
 import StatsCard from '@/Components/StatsCard.vue'
+import QuestionTable from './QuestionTable.vue'
+import VariableQuestions from './VariableQuestions.vue'
 
 const props = defineProps({
     ready: Boolean, // tabuľka titi_ai_answer existuje
@@ -139,6 +142,7 @@ const props = defineProps({
     datum: String,
     vysledky: Object, // null, kým nie je žiadne meranie
     tyzdne: Array,
+    otazky: Object, // čo sa bude merať nabudúce, pozri VariableQuestions.vue
 })
 
 const s = computed(() => props.vysledky?.suhrn)
@@ -186,30 +190,12 @@ const percent = v => (v === null || v === undefined ? '–' : `${Number(v).toLoc
 const date = v => new Date(`${v}T00:00`).toLocaleDateString('sk-SK', { dateStyle: 'medium' })
 const rival = v => (v ? `${v.nazov} (${v.zmienok}×)` : '–')
 
+/** Keď sa stále otázky od minula zmenili, porovnávajú sa len tie, ktoré boli v oboch meraniach. */
 function sublabel(text, key, format = number) {
-    const previous = props.vysledky.predtym
-    return [text, previous && `predtým ${format(previous[key])}`].filter(Boolean).join(' · ')
+    const { predtym, rovnake } = props.vysledky
+    const before = predtym && `predtým ${format(predtym[key])}`
+    return [text, rovnake ? `na ${rovnake.otazok} rovnakých otázkach ${format(rovnake[key])}, ${before}` : before].filter(Boolean).join(' · ')
 }
-
-const CELLS = {
-    waiting: ['čaká', 'text-gray-500 dark:text-gray-400'],
-    failed: ['chyba', 'text-red-600 dark:text-red-400'],
-    empty: ['nezobrazila sa', 'text-gray-500 dark:text-gray-400'],
-}
-
-/** Titi spomenuté = poradie, inak koho AI odporučila namiesto nás. */
-const AnswerCell = ({ answer }) => {
-    if (!answer) return '–'
-    if (CELLS[answer.stav]) return h('span', { class: `text-xs ${CELLS[answer.stav][1]}` }, CELLS[answer.stav][0])
-    if (answer.poradie) {
-        return h('span', { class: 'font-semibold text-green-700 dark:text-green-400' }, [
-            `${answer.poradie}.`,
-            answer.nas_web ? h('span', { class: 'block text-xs font-normal' }, 'z nášho webu') : null,
-        ])
-    }
-    return h('span', { class: 'text-xs text-gray-500 dark:text-gray-400' }, answer.znacky.length ? answer.znacky.join(', ') : 'nikto')
-}
-AnswerCell.props = ['answer']
 
 // --- Stĺpce ---
 const weekColumns = [
@@ -224,12 +210,6 @@ const weekColumns = [
     { key: 'ai_objednavok', label: 'Objednávok z AI', format: number },
     { key: 'ai_trzba', label: 'Tržba z AI', format: eur },
     { key: 'cena', label: 'Cena merania', format: usd },
-]
-
-const questionColumns = [
-    { key: 'cislo', label: 'Č.' },
-    { key: 'otazka', label: 'Otázka', text: true },
-    ...Object.entries(props.nastroje).map(([key, label]) => ({ key, label, text: true })),
 ]
 
 const brandColumns = [
