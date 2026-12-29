@@ -56,19 +56,6 @@ class AiVisibility
         return filled(config('services.dataforseo.login')) && filled(config('services.dataforseo.password'));
     }
 
-    /** @return array<int, array{group: string, question: string}> otázky očíslované od 1 */
-    public function questions(): array
-    {
-        $numbered = [];
-        foreach (config('ai_visibility.questions') as $group => $questions) {
-            foreach ($questions as $question) {
-                $numbered[count($numbered) + 1] = ['group' => $group, 'question' => $question];
-            }
-        }
-
-        return $numbered;
-    }
-
     /** Front je lacnejší ako živá odpoveď, Perplexity ho však nemá. */
     public function hasQueue(string $engine): bool
     {
@@ -215,15 +202,12 @@ class AiVisibility
         $error = $this->error($response);
         $raw = $error === null ? $response->json('tasks.0.result.0') : null;
         [$answer, $sources] = $raw === null ? [null, []] : $this->extract($engine, $raw);
-        $brands = $answer === null ? [] : $this->brands($answer);
-        $position = array_search(config('ai_visibility.own_brand'), $brands, true);
 
         return [
             'error' => $error,
             'answer' => $answer,
             'sources' => $sources,
-            'brands' => $brands,
-            'position' => $position === false ? null : $position + 1,
+            ...$this->mentions($answer),
             'cited' => collect($sources)->contains(fn (string $url): bool => $this->isOwn($url)),
             'cost' => $response instanceof Response ? (float) $response->json('cost') : 0.0,
             'raw' => $raw,
@@ -287,6 +271,15 @@ class AiVisibility
     private function urls(array $lists): array
     {
         return collect($lists)->flatten()->filter()->unique()->values()->all();
+    }
+
+    /** @return array{brands: list<string>, position: ?int} spomenuté značky a poradie Titi medzi nimi */
+    public function mentions(?string $answer): array
+    {
+        $brands = $answer === null ? [] : $this->brands($answer);
+        $position = array_search(config('ai_visibility.own_brand'), $brands, true);
+
+        return ['brands' => $brands, 'position' => $position === false ? null : $position + 1];
     }
 
     /**

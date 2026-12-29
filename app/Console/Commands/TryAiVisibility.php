@@ -3,21 +3,22 @@
 namespace App\Console\Commands;
 
 use App\Services\AiVisibility;
+use App\Services\AiVisibilityQuestions;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
 
 class TryAiVisibility extends Command
 {
-    /** Z každej skupiny jedna otázka: taška pre prváka, zošit 423, Topgal, čo potrebuje prvák, hodiny v Banskej Bystrici. */
-    private const DEFAULT_QUESTIONS = [1, 19, 29, 37, 46];
+    /** Z každej skupiny jedna otázka: taška pre prváka, zošit 440, Topgal, čo potrebuje prvák, hodiny v Banskej Bystrici. */
+    private const DEFAULT_QUESTIONS = [1, 20, 29, 37, 46];
 
     protected $signature = 'ai-visibility:try
-        {question?* : Čísla otázok z config/ai_visibility.php, bez nich päť vybraných}
+        {question?* : Čísla otázok z config/ai_visibility.php (variabilná = 1000 + jej ID), bez nich päť vybraných}
         {--engine=* : Len vybrané nástroje: chatgpt, gemini, perplexity, ai_overviews, ai_mode}';
 
     protected $description = 'Skúška AI viditeľnosti: položí pár otázok AI nástrojom cez DataForSEO a ukáže, či spomenú Titi (platené volania)';
 
-    public function handle(AiVisibility $visibility): int
+    public function handle(AiVisibility $visibility, AiVisibilityQuestions $visibilityQuestions): int
     {
         if (! $visibility->configured()) {
             $this->error('Chýba DATAFORSEO_LOGIN alebo DATAFORSEO_PASSWORD v .env.');
@@ -25,7 +26,7 @@ class TryAiVisibility extends Command
             return self::FAILURE;
         }
 
-        $questions = $visibility->questions();
+        $questions = $visibilityQuestions->next();
         $numbers = $this->argument('question') ?: self::DEFAULT_QUESTIONS;
         $engines = $this->option('engine') ?: array_keys(AiVisibility::ENGINES);
         $unknown = [

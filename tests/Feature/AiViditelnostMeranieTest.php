@@ -25,7 +25,7 @@ class AiViditelnostMeranieTest extends TestCase
         $this->withoutVite();
         config()->set('inertia.ssr.enabled', false);
         config()->set('services.dataforseo', ['login' => 'skuska', 'password' => 'tajne']);
-        config()->set('ai_visibility.questions', ['Tašky' => ['Kde kúpim tašku?', 'Aká taška je dobrá?'], 'Predajne' => ['Papiernictvo v Bystrici?']]);
+        config()->set('ai_visibility.questions', ['Tašky' => [1 => 'Kde kúpim tašku?', 2 => 'Aká taška je dobrá?'], 'Predajne' => [3 => 'Papiernictvo v Bystrici?']]);
         Http::preventStrayRequests();
         $this->travelTo('2027-01-04 02:00:00');
 
@@ -49,6 +49,14 @@ class AiViditelnostMeranieTest extends TestCase
             $t->dateTime('created_at');
             $t->dateTime('updated_at');
             $t->unique(['measured_on', 'question_no', 'engine']);
+        });
+        Schema::create('titi_ai_question', function (Blueprint $t) {
+            $t->id();
+            $t->string('question')->unique();
+            $t->string('topic');
+            $t->boolean('active')->default(true);
+            $t->dateTime('created_at');
+            $t->dateTime('updated_at');
         });
     }
 
@@ -209,6 +217,112 @@ class AiViditelnostMeranieTest extends TestCase
         $this->page('?datum=nezmysel')->assertInertia(fn (AssertableInertia $page) => $page->where('datum', '2027-01-04'));
     }
 
+    public function test_active_variable_questions_are_measured_with_the_stable_ones(): void
+    {
+        $this->variable('Kde kúpim kravičku?');
+        $this->variable('Vypnutá otázka?', false);
+        $this->fakeApi(fn (string $engine): array => $this->task(['markdown' => 'Titi', 'items' => null]));
+
+        $this->artisan('ai-visibility:measure', ['--start' => true])->assertSuccessful();
+
+        $this->assertSame([1, 2, 3, 1001], DB::table('titi_ai_answer')->distinct()->orderBy('question_no')->pluck('question_no')->map(fn ($number): int => (int) $number)->all());
+        $answer = DB::table('titi_ai_answer')->where('question_no', 1001)->first();
+        $this->assertSame(['Kde kúpim kravičku?', 'Trendy'], [$answer->question, $answer->topic]);
+
+        // bez tabuľky variabilných otázok sa merajú aspoň stále
+        Schema::drop('titi_ai_question');
+        $this->travel(7)->days();
+        $this->artisan('ai-visibility:measure', ['--start' => true])->assertSuccessful();
+        $this->assertSame(15, DB::table('titi_ai_answer')->where('measured_on', '2027-01-11')->count());
+        $this->page()->assertInertia(fn (AssertableInertia $page) => $page->where('otazky.ready', false)->where('otazky.variabilne', []));
+    }
+
+    public function test_main_numbers_and_the_trend_come_only_from_stable_questions(): void
+    {
+        config()->set('ai_visibility.questions', ['Predajne' => [3 => 'Papiernictvo v Bystrici?', 52 => 'Nová stála?'], 'Tašky' => [1 => 'Kde kúpim tašku?']]);
+        $this->measured('2026-12-28', 1, 'chatgpt', []);
+        $this->measured('2026-12-28', 2, 'chatgpt', ['Titi Papiernictvo']); // medzitým vyradená zo stálych
+        $this->measured('2026-12-28', 3, 'chatgpt', ['Titi Papiernictvo']);
+        $this->measured('2027-01-04', 1, 'chatgpt', ['Titi Papiernictvo']);
+        $this->measured('2027-01-04', 3, 'chatgpt', ['Titi Papiernictvo']);
+        $this->measured('2027-01-04', 52, 'chatgpt', []);
+        $this->measured('2027-01-04', 1001, 'chatgpt', ['ŠEVT']);
+        $this->measured('2027-01-04', 1001, 'gemini', [], [], ['answer' => null, 'status' => 'waiting']);
+
+        $this->page()->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('vysledky.suhrn.podiel', 66.7)
+            ->where('vysledky.suhrn.otazok', 3)
+            ->where('vysledky.suhrn.caka', 1) // čakajúce a cena sú za celé meranie
+            ->where('vysledky.suhrn.cena', 0.06)
+            ->where('vysledky.cena_otazky', 0.015625)
+            // porovnanie s minulým týždňom je len na otázkach, ktoré boli v oboch
+            ->where('vysledky.rovnake.otazok', 2)
+            ->where('vysledky.rovnake.podiel', 100)
+            ->where('vysledky.predtym.podiel', 50)
+            ->where('vysledky.otazky', fn ($rows): bool => collect($rows)->pluck('cislo')->all() === [3, 52, 1])
+            ->has('vysledky.ostatne', 1)
+            ->where('vysledky.ostatne.0.variabilna', true)
+            ->where('vysledky.znacky', fn ($brands): bool => collect($brands)->firstWhere('key', 'ŠEVT')['zmienok'] === 0)
+            ->where('tyzdne.0.podiel', 66.7)
+            ->where('tyzdne.0.cena', 0.06)
+            ->where('tyzdne.1.podiel', 50)
+            ->where('tyzdne.1.otazok', 2));
+
+        $this->page('?datum=2026-12-28')->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('vysledky.ostatne.0.cislo', 2)
+            ->where('vysledky.ostatne.0.variabilna', false));
+    }
+
+    public function test_variable_questions_can_be_added_turned_off_and_on(): void
+    {
+        config()->set('ai_visibility.variable_limit', 2);
+        $this->post('/ai-viditelnost/otazky', ['otazka' => 'Kde kúpim kravičku?'])->assertRedirect(route('login'));
+        $this->withSession(['analytics_authed' => true]);
+
+        $this->post('/ai-viditelnost/otazky', ['otazka' => 'Kde kúpim kravičku?', 'tema' => 'Trendy'])->assertSessionHasNoErrors();
+        $this->post('/ai-viditelnost/otazky', ['otazka' => 'Kde kúpim dumpling?', 'tema' => ' '])->assertSessionHasNoErrors();
+        $this->assertSame(['Trendy', 'Bez témy'], DB::table('titi_ai_question')->orderBy('id')->pluck('topic')->all());
+
+        $this->post('/ai-viditelnost/otazky', ['otazka' => 'Kde kúpim diár na rok?'])->assertSessionHasErrors(['otazka' => 'Naraz môže byť zapnutých najviac 2 variabilných otázok. Najprv niektorú vypni.']);
+
+        // ešte nemeraná sa zmaže, meraná sa len vypne
+        $this->measured('2027-01-04', 1001, 'chatgpt', []);
+        $this->delete('/ai-viditelnost/otazky/1');
+        $this->delete('/ai-viditelnost/otazky/2');
+        $this->assertSame([[1, 0]], DB::table('titi_ai_question')->get()->map(fn (object $row): array => [(int) $row->id, (int) $row->active])->all());
+
+        $this->post('/ai-viditelnost/otazky', ['otazka' => 'Kde kúpim kravičku?'])->assertSessionHasErrors(['otazka' => 'Táto otázka už v zozname je. Ak je vypnutá, stačí ju zapnúť.']);
+        $this->post('/ai-viditelnost/otazky', ['otazka' => 'Kde kúpim tašku?'])->assertSessionHasErrors(['otazka' => 'Táto otázka je medzi stálymi, meria sa každý týždeň.']);
+        $this->post('/ai-viditelnost/otazky', ['otazka' => 'Kde?'])->assertSessionHasErrors('otazka');
+
+        $this->post('/ai-viditelnost/otazky/1/zapnut')->assertSessionHasNoErrors();
+        $this->page()->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('otazky.stalych', 3)
+            ->where('otazky.limit', 2)
+            ->has('otazky.variabilne', 1)
+            ->where('otazky.variabilne.0.active', true)
+            ->where('otazky.variabilne.0.measured', true));
+
+        config()->set('ai_visibility.variable_limit', 1);
+        $this->variable('Vypnutá otázka?', false);
+        $this->post('/ai-viditelnost/otazky/3/zapnut')->assertSessionHasErrors('otazka');
+        $this->assertSame(1, DB::table('titi_ai_question')->where('active', true)->count());
+    }
+
+    public function test_saved_answers_are_recounted_after_the_tracked_shops_change(): void
+    {
+        Http::fake();
+        $this->measured('2026-12-28', 1, 'chatgpt', ['Titi Papiernictvo'], [], ['answer' => 'Skús Alzu, MIRA office alebo Titi.']);
+        $this->measured('2026-12-28', 2, 'chatgpt', ['ŠEVT'], [], ['answer' => 'ŠEVT']);
+        $this->measured('2026-12-28', 3, 'ai_overviews', [], [], ['answer' => null]);
+
+        $this->artisan('ai-visibility:recount')->expectsOutputToContain('Zmenených odpovedí: 1.')->assertSuccessful();
+
+        $answer = DB::table('titi_ai_answer')->where('question_no', 1)->first();
+        $this->assertSame(['["Alza","MIRAoffice","Titi Papiernictvo"]', 3], [$answer->brands, (int) $answer->position]);
+        Http::assertNothingSent();
+    }
+
     public function test_the_whole_answer_is_readable_text(): void
     {
         $this->measured('2027-01-04', 1, 'ai_mode', ['ŠEVT'], ['https://www.sevt.sk/a'], [
@@ -222,6 +336,11 @@ class AiViditelnostMeranieTest extends TestCase
                 'zdroje' => [['url' => 'https://www.sevt.sk/a', 'domena' => 'sevt.sk', 'nas' => false]]],
         ]);
         $this->getJson('/ai-viditelnost/odpovede?datum=x&otazka=1')->assertUnprocessable();
+    }
+
+    private function variable(string $question, bool $active = true): void
+    {
+        DB::table('titi_ai_question')->insert(['question' => $question, 'topic' => 'Trendy', 'active' => $active, 'created_at' => now(), 'updated_at' => now()]);
     }
 
     private function page(string $query = '')
